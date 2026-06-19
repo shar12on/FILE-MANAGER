@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF Document Management Dashboard</title>
+  <style>
+    /* CSS Design (Professional Aesthetic) */
+    :root {
+      --navy-blue: #003366;
+      --sky-blue: #87CEEB;
+      --white: #FFFFFF;
+      --light-gray: #F4F6F9;
+      --charcoal: #333333;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #E9ECEF;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      color: var(--charcoal);
+    }
+
+    /* Main Container with Soft Shadow */
+    .dashboard-container {
+      display: flex;
+      width: 850px;
+      height: 500px;
+      background-color: var(--white);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    /* Left Panel (Ingestion) - 40% width */
+    .left-panel {
+      width: 40%;
+      background-color: var(--light-gray);
+      padding: 30px;
+      box-sizing: border-box;
+      border-right: 2px solid var(--sky-blue);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .left-panel h2 {
+      color: var(--navy-blue);
+      margin-top: 0;
+      font-size: 1.4rem;
+      border-bottom: 2px solid var(--sky-blue);
+      padding-bottom: 10px;
+    }
+
+    .left-panel input[type="file"] {
+      margin: 20px 0;
+      padding: 10px;
+      border: 1px dashed var(--navy-blue);
+      background-color: var(--white);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .left-panel button {
+      background-color: var(--navy-blue);
+      color: var(--white);
+      border: none;
+      padding: 12px;
+      border-radius: 4px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    .left-panel button:hover {
+      background-color: #002244;
+    }
+
+    #statusMessage {
+      margin-top: 20px;
+      font-weight: bold;
+      font-size: 0.95rem;
+    }
+
+    /* Right Panel (Repository) - 60% width */
+    .right-panel {
+      width: 60%;
+      padding: 30px;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .right-panel h2 {
+      color: var(--navy-blue);
+      margin-top: 0;
+      font-size: 1.4rem;
+      border-bottom: 2px solid var(--sky-blue);
+      padding-bottom: 10px;
+    }
+
+    /* Unordered list with critical overflow restriction */
+    #fileList {
+      list-style-type: none;
+      padding: 0;
+      margin: 0;
+      overflow-y: auto;
+      flex-grow: 1; /* Allows the list to fill remaining space */
+    }
+
+    #fileList li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: var(--light-gray);
+      margin-bottom: 10px;
+      padding: 12px 15px;
+      border-radius: 4px;
+      border-left: 4px solid var(--sky-blue);
+    }
+
+    .file-info {
+      font-size: 0.9rem;
+      word-break: break-all;
+      margin-right: 15px;
+    }
+
+    .download-btn {
+      background-color: var(--sky-blue);
+      color: var(--navy-blue);
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      font-weight: bold;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    .download-btn:hover {
+      opacity: 0.8;
+    }
+    
+    /* Scrollbar styling for a cleaner look */
+    #fileList::-webkit-scrollbar {
+      width: 8px;
+    }
+    #fileList::-webkit-scrollbar-track {
+      background: var(--white);
+    }
+    #fileList::-webkit-scrollbar-thumb {
+      background: var(--sky-blue);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="dashboard-container">
+    
+    <div class="left-panel">
+      <h2>Ingestion</h2>
+      <input type="file" id="fileInput" accept="application/pdf" multiple>
+      <button id="uploadBtn">Upload</button>
+      <div id="statusMessage"></div>
+    </div>
+
+    <div class="right-panel">
+      <h2>Repository</h2>
+      <ul id="fileList"></ul>
+    </div>
+
+  </div>
+
+  <script>
+   // Load existing data from browser cache, or start with empty array
+let repository = JSON.parse(localStorage.getItem('pdfRepository')) || [];
+
+// Render any saved files immediately when the page loads
+window.onload = renderRepository;
+
+document.getElementById('uploadBtn').addEventListener('click', function() {
+  const fileInput = document.getElementById('fileInput');
+  const files = fileInput.files;
+  const statusDiv = document.getElementById('statusMessage');
+
+  if (files.length === 0) {
+    statusDiv.style.color = '#d9534f'; 
+    statusDiv.textContent = "Please select at least one file.";
+    return;
+  }
+
+  let failCount = 0;
+  let validFiles = [];
+
+  // Filter out non-PDFs
+  for (let i = 0; i < files.length; i++) {
+    if (files[i].type !== 'application/pdf') {
+      failCount++;
+    } else {
+      validFiles.push(files[i]);
+    }
+  }
+
+  if (validFiles.length === 0) {
+    statusDiv.style.color = '#d9534f';
+    statusDiv.textContent = `Upload failed: ${failCount} invalid files ignored.`;
+    return;
+  }
+
+  let processedCount = 0;
+
+  // Process valid PDFs into Base64 text to store in localStorage
+  validFiles.forEach(file => {
+    const reader = new FileReader();
+    
+    reader.onload = function(e) {
+      const base64Data = e.target.result;
+      const sizeKB = (file.size / 1024).toFixed(2);
+
+      repository.push({
+        name: file.name,
+        size: sizeKB,
+        url: base64Data // Storing the raw text data instead of a temporary link
+      });
+
+      processedCount++;
+
+      // Once all files are processed, save to storage and update UI
+      if (processedCount === validFiles.length) {
+        try {
+          // Attempt to save to browser cache
+          localStorage.setItem('pdfRepository', JSON.stringify(repository));
+          
+          statusDiv.style.color = 'var(--charcoal)';
+          statusDiv.textContent = `Success: ${processedCount} ingested, ${failCount} failed.`;
+          fileInput.value = '';
+          renderRepository();
+          
+        } catch (error) {
+          // If the 5MB limit is reached, it throws an error
+          statusDiv.style.color = '#d9534f';
+          statusDiv.textContent = "Error: Browser storage limit reached (~5MB). Clear cache to upload more.";
+          // Remove the files that broke the limit
+          repository.splice(-processedCount); 
+        }
+      }
+    };
+
+    // This triggers the onload function above
+    reader.readAsDataURL(file); 
+  });
+});
+
+function renderRepository() {
+  const fileList = document.getElementById('fileList');
+  fileList.innerHTML = '';
+
+  repository.forEach(record => {
+    const li = document.createElement('li');
+    
+    const infoSpan = document.createElement('span');
+    infoSpan.className = 'file-info';
+    infoSpan.textContent = `${record.name} (${record.size} KB)`;
+
+    const downloadLink = document.createElement('a');
+    downloadLink.className = 'download-btn';
+    downloadLink.href = record.url;
+    downloadLink.download = record.name;
+    downloadLink.textContent = 'Download';
+
+    li.appendChild(infoSpan);
+    li.appendChild(downloadLink);
+    
+    fileList.appendChild(li);
+  });
+}
+ 
+  </script>
+</body>
+</html>
